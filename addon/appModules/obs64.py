@@ -937,10 +937,27 @@ class AppModule(appModuleHandler.AppModule):
 			core.callLater(600, self._focusScenesOnStartup)
 			core.callLater(3000, self._offerWebSocketOnStartup)
 
-	def _focusScenesOnStartup(self):
-		# Not mainWindow(): that needs the focus to be inside the main window already.
+	def _mainWindowFree(self):
+		"""The main window, when it is in front and no OBS dialog (update, error, Settings...) is open over it;
+		otherwise None. While a dialog is open, OBS disables the main window."""
 		main = self.realForegroundWindow()
 		if not main or automationId(main) != MAIN:
+			return None
+		try:
+			if not main.UIAElement.CurrentIsEnabled:
+				return None
+		except Exception:
+			return None
+		focusId = automationId(api.getFocusObject())
+		if focusId.startswith("OBSApp.") and not focusId.startswith(MAIN):
+			return None
+		return main
+
+	def _focusScenesOnStartup(self):
+		# Not mainWindow(): that needs the focus to be inside the main window already.
+		# Never pull the focus away from a dialog OBS shows at startup, such as the update offer.
+		main = self._mainWindowFree()
+		if not main:
 			return
 		focusId = automationId(api.getFocusObject())
 		# Leave the focus alone if it already landed on a real control in the main window.
@@ -952,8 +969,13 @@ class AppModule(appModuleHandler.AppModule):
 
 	# ---------- offer to turn on the WebSocket server ----------
 
-	def _offerWebSocketOnStartup(self):
+	def _offerWebSocketOnStartup(self, attempt=0):
 		if self._webSocketOffered or not self.ws or self.ws.enabledInObs:
+			return
+		if not self._mainWindowFree():
+			# A dialog (the update offer, for example) or another program is in front: don't cover it; ask later.
+			if attempt < 60:
+				core.callLater(5000, self._offerWebSocketOnStartup, attempt + 1)
 			return
 		try:
 			ask = config.conf["obsAccessPlus"]["askToEnableWebSocket"]

@@ -1,3 +1,7 @@
+## 1.0.1
+
+* When OBS opens with a dialog in front, such as its offer to update, the add-on no longer moves the focus to the Scenes list or asks about the WebSocket server over that dialog; it waits until the dialog is closed.
+
 ## 1.0.0
 
 First release.
