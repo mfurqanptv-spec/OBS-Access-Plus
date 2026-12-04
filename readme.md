@@ -78,6 +78,8 @@ All of them can be changed in NVDA's Input Gestures dialog, category "OBS Access
 | NVDA+Shift+6 | Preview |
 | NVDA+Control+Shift+N | Next scene (needs the WebSocket server) |
 | NVDA+Control+Shift+B | Previous ("back") scene |
+| NVDA+Control+Shift+T | Studio Mode: transition, the preview scene goes live |
+| NVDA+Control+Shift+V | In the Sources list: show or hide the focused source |
 | NVDA+Control+1 to 9 | Focus the volume slider of audio source 1 to 9, in the order the mixer shows them |
 | NVDA+Control+Shift+1 to 9 | Mute or unmute audio source 1 to 9 |
 | NVDA+Control+X | Mixer: every audio source with its volume and whether it is muted |
@@ -103,6 +105,20 @@ Without the server, the keys do what OBS does, and NVDA still says the level.
 ### The Audio Mixer and Tab
 
 In the Audio Mixer, Tab moves through each source's name, volume slider, mute and monitoring buttons, then the mixer's toolbar, and then on to the Scenes list instead of looping inside the mixer.
+
+### Scenes and sources
+
+With the WebSocket server on:
+
+* In the Sources list, NVDA says when a source is hidden or locked, for example "Window Capture, hidden". OBS shows this only as eye and lock icons, which can't be reached with the keyboard. NVDA+Control+Shift+V shows or hides the focused source.
+* NVDA says when a source is added, removed, shown or hidden, even by a hotkey or another program. After Add Source, the focus moves to the new source, which OBS selects but doesn't focus.
+* Moving a source with Control+Up or Control+Down (OBS's own keys; Control+Home and Control+End move it to the top or bottom) says its new place, for example "2 of 3".
+* In Studio Mode, the Scenes list says which scene is live and which is in the preview, for example "Intro, preview". Arrowing through the list only changes the preview; NVDA+Control+Shift+T does the transition and NVDA says the scene that went live. NVDA says when Studio Mode is turned on or off.
+* An empty Sources list says how to add a source.
+
+F2 renames the focused scene or source; the box says "Rename scene" or "Rename source". Delete removes it, after OBS asks.
+
+The Add Source dialog (Applications key in the Sources list, then Add Source) explains its parts: first the kind of source, then, with Tab, the sources of that kind you already have (check one and press Add existing to reuse it), then the button that adds a new one. The new source's Properties open straight away.
 
 ## The Settings window
 
@@ -162,7 +178,9 @@ OBS leaves many controls without a name, or gives them the name of their group i
 * Sliders in source and filter properties (Gain, Threshold, Opacity...) say their real value, for example "0.10", not OBS's internal step number ("300").
 * Filters: the lists take OBS's own labels (Audio Filters, Audio/Video Filters, Effect Filters); each filter in them says its name ("Gain", or "Gain, off"), which OBS leaves out (this needs the WebSocket server); each filter's on/off check box says "Gain enabled"; the Add, Remove, Move Up and Move Down buttons say which list they belong to, for example "Effect Filters: Add"; and the settings area is named "Filter settings".
 * Color dialog: the Hue and saturation area and the Brightness bar (both mouse only) are named, and the HTML box explains how to type a color such as #ff0000. Filters, Properties and the color dialog no longer read stray labels when they open.
-* Advanced Audio Properties: the track boxes say their source, for example "Track 1 for Mic/Aux".
+* Advanced Audio Properties: the track boxes say their source, for example "Track 1 for Mic/Aux"; the area with the sources is named, and the dialog no longer reads every column title when it opens.
+* Studio Mode: the gear button beside Transition ("Transition options"), the + button for quick transitions and the T-Bar.
+* Buttons and boxes no longer end with "Enter" or "Down", which Qt reports as if it were a shortcut.
 * Tools: the Output Timer boxes, and Server Port and Server Password in WebSocket Server Settings.
 * YouTube dialog: the scheduled date and time box, the thumbnail button, and its two scrolling areas.
 
@@ -171,6 +189,8 @@ Not fixable from an add-on: Tools, Automatic Scene Switcher and Captions show no
 ## Context menus
 
 To open the context menu of the Scenes list, the Sources list or an audio source, focus it and press the Applications key or Shift+F10.
+
+In the Sources context menu, and in the Edit menu, OBS hides several items from screen readers, among them Copy, Paste, Order and Transform. Arrowing onto them is silent; it is not the add-on. Use their keys instead: Control+C and Control+V to copy and paste a source, Control+Up, Control+Down, Control+Home and Control+End to move it, F2 to rename, Delete to remove.
 
 ## Reporting a problem
 

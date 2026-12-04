@@ -131,6 +131,12 @@ def _byId():
 		(".previewContainer.preview", _("Shows the scene being edited. With a source selected, arrow keys move it on the canvas.")),
 		(".transitionsFrame.transitions", _("The effect used when switching scenes, such as Fade or Cut.")),
 		(".transitionsFrame.transitionDuration", _("How long the transition takes, in milliseconds.")),
+		# Add Source dialog
+		(".selectTypeFrame.sourceTypeList", _("Choose the kind of source. Then press Tab: first come the sources of this kind you already have, then the button to add a new one.")),
+		(".existingListFrame.SourceSelectButton", _("A source you already have. Check it, then press Add existing to use the same source in this scene too.")),
+		(".selectSourceFrame.createNewSource", _("Makes a new source of this kind and opens its properties. To give it another name later, press F2 on it in the Sources list.")),
+		(".addExistingContainer.addExistingButton", _("Adds the checked sources to the current scene.")),
+		(".footer.sourceVisible", _("When off, the source is added hidden. Show it later from the Sources list with NVDA+Control+Shift+V.")),
 		# Qt's color dialog
 		(".qt_colorname_lineedit", _("Type the color as # and six hex digits: red, green, blue. For example #ff0000 is red, #ffffff white, #000000 black.")),
 		(".QtPrivate::QColorPicker", _("Mouse only. Use the HTML box or the Red, Green and Blue boxes instead.")),

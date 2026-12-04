@@ -1,3 +1,18 @@
+## 1.0.2
+
+Scenes and sources:
+
+* Sources list: NVDA says when a source is hidden or locked, and NVDA+Control+Shift+V shows or hides the focused source.
+* NVDA says when a source is added, removed, shown or hidden. After Add Source, the focus moves to the new source.
+* Moving a source with Control+Up, Control+Down, Control+Home or Control+End says its new place, for example "2 of 3". Before, NVDA lost track of the focus after a move.
+* Studio Mode: the Scenes list says which scene is live and which is in the preview; NVDA+Control+Shift+T does the transition and NVDA says the scene that went live; Studio Mode on and off are announced; the gear, quick-transition and T-Bar controls are named.
+* F2: the rename box is named, and after Escape NVDA says the source again instead of "unknown".
+* The Add Source dialog explains its parts, and NVDA no longer jumps back to the Sources list as it opens.
+* Context menus no longer start with "obs64 window"; when an OBS dialog closes, NVDA says where the focus is.
+* An empty Sources list says how to add a source.
+* Advanced Audio Properties no longer reads every column title when it opens.
+* Buttons and boxes no longer end with "Enter" or "Down".
+
 ## 1.0.1
 
 * When OBS opens with a dialog in front, such as its offer to update, the add-on no longer moves the focus to the Scenes list or asks about the WebSocket server over that dialog; it waits until the dialog is closed.

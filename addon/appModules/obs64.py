@@ -45,6 +45,8 @@ MAIN = "OBSApp.OBSBasic"
 YT_DIALOG = "OBSApp.OBSYoutubeActions"
 SETTINGS = "OBSApp.OBSBasicSettings"
 FILTERS = "OBSApp.OBSBasicFilters"
+SOURCE_SELECT = "OBSApp.OBSBasicSourceSelect"
+STUDIO_MIDDLE = "OBSApp.OBSBasic.centralwidget.canvasEditor.QWidget."
 COLOR_DIALOG = "OBSApp.QColorDialog"
 # Filters shown in the Filters dialog's first list (audio filters and the asynchronous video delay);
 # every other kind is an effect filter, in the second list.
@@ -126,6 +128,12 @@ NAME_FIXES = (
 	(".fpsDenominator", None, _("Denominator"), False),
 	# Translators: a Settings field label (Advanced page, Stream Delay group)
 	(".streamDelaySec", None, _("Stream Delay Duration"), False),
+	# Translators: Advanced Audio Properties, the area that lists the audio sources
+	("OBSAdvAudio.scrollArea", R.GROUPING, _("Audio sources"), False),
+	# Translators: the box for a new name after pressing F2 in the Sources list
+	(".SourceTreeItem.QLineEdit", R.EDITABLETEXT, _("Rename source"), False),
+	# Translators: the box for a new name after pressing F2 in the Scenes list
+	(".scenesFrame.scenes.qt_scrollarea_viewport.QExpandingLineEdit", R.EDITABLETEXT, _("Rename scene"), False),
 	# These four check boxes are only called "Enable" in OBS.
 	# Translators: Settings check box (Advanced page), called only "Enable" in OBS
 	(".streamDelayEnable", R.CHECKBOX, _("Enable stream delay"), True),
@@ -468,6 +476,34 @@ class PropertySlider(UIA):
 		pass
 
 
+class MainWindowControl(UIA):
+	"""Any control of the main window. Qt sends a focus event from the main window when a menu closes,
+	even if that menu opened a dialog in front. Drop such events, so NVDA doesn't leave the dialog."""
+
+	def _get_shouldAllowUIAFocusEvent(self):
+		try:
+			user32 = ctypes.windll.user32
+			root = user32.GetAncestor(self.windowHandle, 2)  # GA_ROOT
+			foreground = user32.GetForegroundWindow()
+			# Drop it only when the window in front is a dialog that this window owns.
+			# Menu drop-downs are separate windows too, but they don't take the foreground.
+			if root and foreground != root and user32.GetWindow(foreground, 4) == root:  # GW_OWNER
+				return False
+		except Exception:
+			pass
+		return super().shouldAllowUIAFocusEvent
+
+
+class ObsButton(UIA):
+	"""Any OBS button. Some (Add in the Filters dialog, for example) open a menu with nothing chosen;
+	after a press, move into such a menu so NVDA reads its first item."""
+
+	@script(gestures=["kb:space", "kb:enter"])
+	def script_press(self, gesture):
+		gesture.send()
+		core.callLater(200, self.appModule._enterOpenMenu)
+
+
 class SettingsDialog(UIA):
 	"""The Settings window. NVDA reads labels that belong to no control as the dialog's text
 	("Snap Sensitivity, Multiview Layout" from the General page) when it opens; that only confuses."""
@@ -489,6 +525,8 @@ class AppModule(appModuleHandler.AppModule):
 		self._pendingSince = 0.0
 		self._menuTitle = None
 		self._quietFocus = None
+		# (source name, time) of a source just added, so the focus can follow it back in the Sources list.
+		self._newSource = None
 		self._webSocketOffered = False
 		self._enabledThisSession = False
 		try:
@@ -621,12 +659,16 @@ class AppModule(appModuleHandler.AppModule):
 	def chooseNVDAObjectOverlayClasses(self, obj, clsList):
 		if isinstance(obj, UIA) and automationId(obj).endswith(".scheduledTime"):
 			clsList.insert(0, ScheduledTime)
-		elif isinstance(obj, UIA) and automationId(obj) in (SETTINGS, FILTERS, "OBSApp.OBSBasicProperties", COLOR_DIALOG):
+		elif isinstance(obj, UIA) and automationId(obj) in (SETTINGS, FILTERS, "OBSApp.OBSBasicProperties", COLOR_DIALOG, "OBSApp.OBSAdvAudio"):
 			clsList.insert(0, SettingsDialog)
 		elif isinstance(obj, UIA) and obj.role == R.SLIDER and self._className(obj) == "VolumeSlider":
 			clsList.insert(0, VolumeSlider)
 		elif isinstance(obj, UIA) and obj.role == R.SLIDER and self._className(obj) in ("DoubleSlider", "SliderIgnoreScroll"):
 			clsList.insert(0, PropertySlider)
+		elif isinstance(obj, UIA) and obj.role == R.BUTTON:
+			clsList.insert(0, ObsButton)
+		if isinstance(obj, UIA) and automationId(obj).startswith(MAIN + "."):
+			clsList.insert(0, MainWindowControl)
 
 	@staticmethod
 	def _className(obj):
@@ -636,6 +678,10 @@ class AppModule(appModuleHandler.AppModule):
 			return ""
 
 	def event_NVDAObject_init(self, obj):
+		if obj.role == R.WINDOW and obj.name == "obs64":
+			# The window around a context menu: without this NVDA says "obs64 window" before the first item.
+			obj.presentationType = obj.presType_layout
+			return
 		if not isinstance(obj, UIA):
 			return
 		aid = automationId(obj)
@@ -654,6 +700,21 @@ class AppModule(appModuleHandler.AppModule):
 				obj.description = help
 		except Exception:
 			log.debugWarning("OBS Access Plus: describing a control failed", exc_info=True)
+		if aid == SOURCES_LIST and obj.role == R.LIST:
+			try:
+				if not UIAHandler.handler.clientObject.ControlViewWalker.GetFirstChildElement(obj.UIAElement):
+					# Translators: said on the Sources list when the scene has no sources
+					obj.description = _("Empty. Press the Applications key, then choose Add Source.")
+			except Exception:
+				pass
+		if obj.role in (R.BUTTON, R.COMBOBOX):
+			# Qt reports the key that works the control ("Enter", "Down") as its shortcut on every button
+			# and combo box. It is noise, not a shortcut; keep real ones such as Alt+S.
+			try:
+				if obj.keyboardShortcut in ("Enter", "Return", "Space", "Down", "Up"):
+					obj.keyboardShortcut = ""
+			except Exception:
+				pass
 
 	# Roles that are never given help: labels repeat the names of the fields they belong to.
 	_NO_HELP_ROLES = {R.STATICTEXT, R.LABEL, R.LISTITEM, R.TREEVIEWITEM, R.MENUITEM, R.WINDOW, R.DIALOG, R.PANE}
@@ -667,7 +728,7 @@ class AppModule(appModuleHandler.AppModule):
 		if aid.startswith(SETTINGS + "."):
 			# A group's title repeats the label of the check box or field inside it.
 			return None if obj.role == R.GROUPING else descriptions.forSettings(obj.name)
-		if aid.startswith(MAIN + ".") or aid.startswith(COLOR_DIALOG + "."):
+		if aid.startswith((MAIN + ".", COLOR_DIALOG + ".", SOURCE_SELECT + ".")):
 			return descriptions.forId(aid)
 		return None
 
@@ -707,6 +768,16 @@ class AppModule(appModuleHandler.AppModule):
 		"""Returns a better name for obj, or None to keep the one OBS gives."""
 		name = obj.name
 		role = obj.role
+		if role == R.LISTITEM and name and aid in (SOURCES_LIST, SCENES_LIST):
+			return self._listItemState(aid, name)
+		if aid.startswith(STUDIO_MIDDLE) and not name:
+			return self._studioControlName(obj, aid)
+		if aid == SOURCES_LIST + ".qt_scrollarea_viewport.SourceTreeItem" and not name:
+			# After renaming with F2, OBS leaves the focus on the row's own widget, which has no name.
+			text = self._childText(obj.UIAElement) or self._selectedSourceName()
+			if text:
+				obj.role = R.LISTITEM
+				return self._listItemState(SOURCES_LIST, text) or text
 		found, fixed = self._tableName(aid, role, name)
 		if found:
 			return fixed
@@ -802,6 +873,33 @@ class AppModule(appModuleHandler.AppModule):
 			return sibling.CurrentName.strip().rstrip(":")
 		return None
 
+	def _studioControlName(self, obj, aid):
+		"""Studio Mode: the unnamed controls between the preview and the program view."""
+		if obj.role == R.SLIDER:
+			# Translators: the slider in Studio Mode that does a transition by hand
+			return _("T-Bar")
+		if obj.role != R.BUTTON:
+			return None
+		walker = UIAHandler.handler.clientObject.ControlViewWalker
+		before = walker.GetPreviousSiblingElement(obj.UIAElement)
+		if before and before.CurrentName == "Transition":
+			# Translators: Studio Mode, the gear button next to Transition (Duplicate Scene, Swap Preview/Program...)
+			return _("Transition options")
+		if before and before.CurrentControlType == UIA_TextControlTypeId:
+			# Translators: Studio Mode, the + button after "Quick Transitions"
+			return _("Add quick transition")
+		return None
+
+	def _selectedSourceName(self):
+		window = self.realForegroundWindow()
+		for item in self.find(window, SOURCES_LIST, findAll=True):
+			try:
+				if item.UIAElement.CachedControlType == 50007 and item.UIAElement.GetCurrentPropertyValue(UIA_SelectionItemIsSelectedPropertyId):
+					return item.UIAElement.CurrentName
+			except Exception:
+				continue
+		return None
+
 	@staticmethod
 	def _childText(element):
 		"""The name of the first text label inside element."""
@@ -856,6 +954,73 @@ class AppModule(appModuleHandler.AppModule):
 		self._filtersCache = (source, time.monotonic(), filters)
 		return filters
 
+	# ---------- Scenes and Sources: state from OBS ----------
+
+	def _cached(self, key, fetch, seconds=1.0):
+		"""fetch(), remembered for a moment: naming list items asks for the same thing many times."""
+		cache = self.__dict__.setdefault("_stateCache", {})
+		hit = cache.get(key)
+		if hit and time.monotonic() - hit[0] < seconds:
+			return hit[1]
+		value = fetch()
+		cache[key] = (time.monotonic(), value)
+		return value
+
+	def _forgetState(self):
+		self.__dict__.get("_stateCache", {}).clear()
+
+	def _studioMode(self):
+		return self._cached("studio", lambda: (self.wsRequest("GetStudioModeEnabled") or {}).get("studioModeEnabled", False))
+
+	def _sourcesScene(self):
+		"""The scene whose sources the Sources dock shows: the preview scene in Studio Mode, otherwise the live one."""
+		def fetch():
+			if self._studioMode():
+				data = self.wsRequest("GetCurrentPreviewScene") or {}
+				return data.get("currentPreviewSceneName") or data.get("sceneName")
+			data = self.wsRequest("GetCurrentProgramScene") or {}
+			return data.get("currentProgramSceneName") or data.get("sceneName")
+		return self._cached("sourcesScene", fetch)
+
+	def _sceneItems(self, scene=None):
+		"""The scene's items, top of the Sources list first."""
+		scene = scene or self._sourcesScene()
+		if not scene:
+			return []
+		def fetch():
+			data = self.wsRequest("GetSceneItemList", {"sceneName": scene}) or {}
+			return sorted(data.get("sceneItems", []), key=lambda item: item.get("sceneItemIndex", 0), reverse=True)
+		return self._cached(("items", scene), fetch)
+
+	def _sceneItem(self, sourceName):
+		return next((item for item in self._sceneItems() if item.get("sourceName") == sourceName), None)
+
+	def _listItemState(self, aid, name):
+		"""Sources list: add "hidden" and "locked", which OBS shows only as icons.
+		Scenes list in Studio Mode: add "live" and "preview"."""
+		if not self.wsConnected:
+			return None
+		parts = []
+		if aid == SOURCES_LIST:
+			item = self._sceneItem(name)
+			if not item:
+				return None
+			if item.get("sceneItemEnabled") is False:
+				# Translators: added to a source's name in the Sources list when it is hidden
+				parts.append(_("hidden"))
+			if item.get("sceneItemLocked"):
+				# Translators: added to a source's name in the Sources list when it is locked
+				parts.append(_("locked"))
+		elif self._studioMode():
+			program = self._cached("program", lambda: (self.wsRequest("GetCurrentProgramScene") or {}).get("currentProgramSceneName"))
+			if name == program:
+				# Translators: added to a scene's name in Studio Mode when it is the one on the stream
+				parts.append(_("live"))
+			if name == self._sourcesScene():
+				# Translators: added to a scene's name in Studio Mode when it is in the preview
+				parts.append(_("preview"))
+		return ", ".join([name] + parts) if parts else None
+
 	def _tableName(self, aid, role, name):
 		"""Looks aid up in NAME_FIXES. Returns (matched, newName or None to keep the current name)."""
 		for suffix, wantedRole, fixed, replace in NAME_FIXES:
@@ -905,6 +1070,8 @@ class AppModule(appModuleHandler.AppModule):
 				return
 			self._quietFocus = None
 		nextHandler()
+		if focusId == SOURCES_LIST and obj.role == R.LISTITEM and self._newSource:
+			self._followNewSource(obj)
 		if focusId.startswith(MAIN + "."):
 			# Back in the main window: a new visit to the broadcast dialog starts from the top again.
 			self._broadcastIndex = -1
@@ -915,6 +1082,17 @@ class AppModule(appModuleHandler.AppModule):
 			window = self.realForegroundWindow()
 			if window and "error" in (window.name or "").lower():
 				self._pendingBroadcast = None
+
+	def _followNewSource(self, obj):
+		"""After Add Source, OBS selects the new source at the top of the list but leaves the focus on the old row.
+		Move the focus to the new one, as a sighted user sees it selected."""
+		name, since = self._newSource
+		self._newSource = None
+		if time.monotonic() - since > 300 or self._rawName(obj) == name:
+			return
+		items = self._sceneItems()
+		if items and items[0].get("sourceName") == name:
+			keyboardHandler.KeyboardInputGesture.fromName("home").send()
 
 	def _reportBroadcastResult(self):
 		pending, self._pendingBroadcast = self._pendingBroadcast, None
@@ -931,7 +1109,12 @@ class AppModule(appModuleHandler.AppModule):
 		ui.message(text + " " + _("Press NVDA+Control+Shift+L when you want to start streaming."))
 
 	def event_foreground(self, obj, nextHandler):
+		previous = automationId(api.getForegroundObject())
 		nextHandler()
+		fromDialog = previous.startswith("OBSApp.") and previous not in (MAIN, "OBSApp.QMenu")
+		if automationId(obj) == MAIN and self._startupFocusDone and fromDialog:
+			# Back from an OBS dialog: Qt often sends no focus event, so NVDA would stay silent.
+			core.callLater(150, self._announceRealFocus)
 		if not self._startupFocusDone and automationId(obj) == MAIN:
 			self._startupFocusDone = True
 			core.callLater(600, self._focusScenesOnStartup)
@@ -1077,10 +1260,17 @@ class AppModule(appModuleHandler.AppModule):
 			ui.message(_("Replay saved"))
 			return
 		elif eventType == "CurrentProgramSceneChanged":
-			# Arrowing through the scene list already speaks the scene.
-			if not automationId(api.getFocusObject()).startswith(SCENES_LIST):
+			self._forgetState()
+			# Arrowing through the scene list already speaks the scene, except in Studio Mode,
+			# where arrowing only changes the preview.
+			if self._studioMode() or not automationId(api.getFocusObject()).startswith(SCENES_LIST):
 				# Translators: announced when the active scene changes; {scene} is its name
 				ui.message(_("Scene: {scene}").format(scene=data.get("sceneName", "")))
+			return
+		elif eventType in ("SceneItemEnableStateChanged", "SceneItemLockStateChanged", "SceneItemListReindexed",
+				"SceneItemCreated", "SceneItemRemoved", "StudioModeStateChanged", "CurrentPreviewSceneChanged"):
+			self._forgetState()
+			self._sceneItemEvent(eventType, data)
 			return
 		elif eventType == "InputMuteStateChanged":
 			focusId = automationId(api.getFocusObject())
@@ -1099,6 +1289,78 @@ class AppModule(appModuleHandler.AppModule):
 		message = messages.get(state)
 		if message:
 			ui.message(message)
+
+	def _sceneItemEvent(self, eventType, data):
+		focus = api.getFocusObject()
+		if eventType == "SceneItemEnableStateChanged":
+			source = (self.wsRequest("GetSceneItemSource", {"sceneName": data.get("sceneName"), "sceneItemId": data.get("sceneItemId")}) or {}).get("sourceName", "")
+			if data.get("sceneItemEnabled"):
+				# Translators: announced when a source is shown; {source} is its name
+				ui.message(_("{source} shown").format(source=source))
+			else:
+				# Translators: announced when a source is hidden; {source} is its name
+				ui.message(_("{source} hidden").format(source=source))
+		elif eventType == "SceneItemLockStateChanged":
+			source = (self.wsRequest("GetSceneItemSource", {"sceneName": data.get("sceneName"), "sceneItemId": data.get("sceneItemId")}) or {}).get("sourceName", "")
+			# Translators: announced when a source is locked or unlocked; {source} is its name
+			ui.message((_("{source} locked") if data.get("sceneItemLocked") else _("{source} unlocked")).format(source=source))
+		elif eventType in ("SceneItemCreated", "SceneItemRemoved") and data.get("sceneName") != self._sourcesScene():
+			return  # for example the copies made by Duplicate Scene
+		elif eventType == "SceneItemCreated":
+			name = data.get("sourceName", "")
+			self._newSource = (name, time.monotonic())
+			# Translators: announced when a source is added to a scene; {source} is its name
+			ui.message(_("{source} added").format(source=name))
+		elif eventType == "SceneItemRemoved":
+			# Translators: announced when a source is removed from a scene; {source} is its name
+			ui.message(_("{source} removed").format(source=data.get("sourceName", "")))
+		elif eventType == "SceneItemListReindexed":
+			# The focused source moved up or down. Qt rebuilds the rows without a focus event,
+			# so wait for it, take the new row as NVDA's focus, then say where it is now.
+			core.callLater(150, self._afterReindex, data.get("sceneName"))
+		elif eventType == "StudioModeStateChanged":
+			# Translators: announced when Studio Mode is turned on or off
+			ui.message(_("Studio Mode on") if data.get("studioModeEnabled") else _("Studio Mode off"))
+		elif eventType == "CurrentPreviewSceneChanged" and automationId(focus) != SCENES_LIST:
+			# Translators: announced in Studio Mode when another scene is put in the preview; {scene} is its name
+			ui.message(_("Preview: {scene}").format(scene=data.get("sceneName", "")))
+
+	def _afterReindex(self, sceneName):
+		# NVDA's focus may already be a dead row, so look at UI Automation's focus.
+		focus = self._adoptRealFocus(SOURCES_LIST)
+		if not focus:
+			return
+		name = self._rawName(focus)
+		names = [item.get("sourceName") for item in self._sceneItems(sceneName)]
+		if name in names:
+			# Translators: position of a source after moving it; {number} of {total}
+			ui.message(_("{number} of {total}").format(number=names.index(name) + 1, total=len(names)))
+
+	def _adoptRealFocus(self, aid):
+		"""If UI Automation's focused element has this AutomationId, makes it NVDA's focus without speaking it.
+		Used when OBS rebuilds a list under the focus, which leaves NVDA on a dead object."""
+		try:
+			handler = UIAHandler.handler
+			element = handler.clientObject.GetFocusedElementBuildCache(handler.baseCacheRequest)
+			if not element:
+				return None
+			obj = UIA(UIAElement=element)
+			if automationId(obj) != aid:
+				return None
+			api.setFocusObject(obj)
+			api.setNavigatorObject(obj)
+			return obj
+		except Exception:
+			log.debugWarning("OBS Access Plus: adopting the focus", exc_info=True)
+			return None
+
+	@staticmethod
+	def _rawName(obj):
+		"""The name OBS gives, without what this add-on adds."""
+		try:
+			return obj.UIAElement.CurrentName
+		except Exception:
+			return obj.name
 
 	# ---------- main window: outputs ----------
 
@@ -1304,6 +1566,11 @@ class AppModule(appModuleHandler.AppModule):
 			target = self.find(main, SCENES_LIST)
 		elif key == "2":
 			target = self.find(main, SOURCES_LIST)
+			if target:
+				target.setFocus()
+				# Without a selected source, Remove, Copy and the toolbar act on nothing; select the focused one.
+				core.callLater(150, self._selectFocusedSource)
+				return
 		elif key == "3":
 			target = self.find(main, CONTROLS + "streamButton")
 		elif key == "4":
@@ -1340,6 +1607,67 @@ class AppModule(appModuleHandler.AppModule):
 				eventHandler.queueEvent("gainFocus", obj)
 		except Exception:
 			log.debugWarning("OBS Access Plus: focus check", exc_info=True)
+
+	def _selectFocusedSource(self):
+		focus = api.getFocusObject()
+		if automationId(focus) != SOURCES_LIST or focus.role != R.LISTITEM:
+			return
+		try:
+			if not focus.UIAElement.GetCurrentPropertyValue(UIA_SelectionItemIsSelectedPropertyId):
+				pattern = focus.UIAElement.GetCurrentPattern(UIAHandler.UIA_SelectionItemPatternId)
+				pattern.QueryInterface(UIAHandler.IUIAutomationSelectionItemPattern).Select()
+		except Exception:
+			log.debugWarning("OBS Access Plus: selecting the source", exc_info=True)
+
+	@script(
+		category=category,
+		# Translators: input gesture description
+		description=_("In the Sources list, shows or hides the focused source"),
+		gesture="kb:NVDA+control+shift+v",
+	)
+	def script_toggleSourceVisibility(self, gesture):
+		focus = api.getFocusObject()
+		if automationId(focus) != SOURCES_LIST or focus.role != R.LISTITEM:
+			# Translators: said when the show/hide command is pressed outside the Sources list
+			say(_("Move to a source in the Sources list first: NVDA+Shift+2."))
+			return
+		if not self.wsConnected:
+			say(_("This command needs the OBS WebSocket server. Turn it on in Tools, WebSocket Server Settings."))
+			return
+		self._forgetState()
+		scene = self._sourcesScene()
+		item = self._sceneItem(self._rawName(focus))
+		if not item:
+			# Translators: said when the focused source can't be found, for example inside a group
+			say(_("Can't change this source. Sources inside a group are not supported yet."))
+			return
+		self.wsRequest("SetSceneItemEnabled", {
+			"sceneName": scene, "sceneItemId": item["sceneItemId"], "sceneItemEnabled": not item.get("sceneItemEnabled", True),
+		})
+		# The SceneItemEnableStateChanged event announces the result.
+
+	# ---------- menus ----------
+
+	@script(gestures=["kb:applications", "kb:shift+f10"])
+	def script_contextMenu(self, gesture):
+		gesture.send()
+		core.callLater(200, self._enterOpenMenu)
+
+	def _enterOpenMenu(self):
+		"""OBS's pop-up menus open with nothing chosen, so NVDA says nothing until Down is pressed.
+		When one is open and the focus is not in it yet, move to its first item, as Windows menus do."""
+		if automationId(api.getFocusObject()).startswith("OBSApp.QMenu"):
+			return
+		try:
+			handler = UIAHandler.handler
+			client = handler.clientObject
+			menu = client.GetRootElement().FindFirst(
+				UIAHandler.TreeScope_Children, client.CreatePropertyCondition(UIA_AutomationIdPropertyId, "OBSApp.QMenu"),
+			)
+		except Exception:
+			return
+		if menu:
+			keyboardHandler.KeyboardInputGesture.fromName("downArrow").send()
 
 	# ---------- main window: audio mixer ----------
 
@@ -1540,6 +1868,31 @@ class AppModule(appModuleHandler.AppModule):
 			self._moveBroadcast(-1)
 		else:
 			self._switchScene(gesture, -1)
+
+	@script(
+		category=category,
+		# Translators: input gesture description
+		description=_("In Studio Mode, does the transition: the preview scene goes live"),
+		gesture="kb:NVDA+control+shift+t",
+	)
+	def script_studioTransition(self, gesture):
+		main = self.mainWindowGuard(gesture)
+		if not main:
+			return
+		if self.wsConnected:
+			if not self._studioMode():
+				# Translators: said when the transition key is pressed outside Studio Mode
+				say(_("Studio Mode is off. Turn it on with the Studio Mode button in the Controls dock."))
+				return
+			self.wsRequest("TriggerStudioModeTransition")
+			return
+		for button in self.find(main, STUDIO_MIDDLE + "QPushButton", findAll=True):
+			if button.name == "Transition":
+				button.doAction()
+				# Translators: said after pressing Transition without the WebSocket, which would announce the new scene
+				say(_("Transition"))
+				return
+		say(_("Studio Mode is off. Turn it on with the Studio Mode button in the Controls dock."))
 
 	# ---------- YouTube broadcast dialog ----------
 

@@ -22,10 +22,10 @@ addon_info = AddonInfo(
 	# Translators: Long description to be shown for this add-on on add-on information from add-on store
 	addon_description=_("""Makes OBS Studio fully usable with NVDA. Live announcements of streaming, recording, scene and mute changes through OBS's WebSocket server, even when OBS is in the background; keyboard commands for streaming, recording, scenes and every audio source; YouTube broadcasts that can be created, scheduled and chosen by keyboard; plain-language help for Settings; mixer volume in whole decibels with spoken levels; a one-key bug report; and names for hundreds of unlabeled controls across OBS's windows."""),
 	# version
-	addon_version="1.0.1",
+	addon_version="1.0.2",
 	# Brief changelog for this version
 	# Translators: what's new content for the add-on version to be shown in the add-on store
-	addon_changelog=_("""When OBS opens with a dialog in front, such as its offer to update, the add-on no longer moves the focus to the Scenes list or asks about the WebSocket server over that dialog; it waits until the dialog is closed."""),
+	addon_changelog=_("""Scenes and sources: NVDA says when a source is hidden, locked, added, removed or moved (with its new place), and NVDA+Control+Shift+V shows or hides it. After Add Source the focus moves to the new source. Studio Mode: the Scenes list says which scene is live and which is in the preview, and NVDA+Control+Shift+T does the transition. Fixes: NVDA no longer loses the focus after moving a source or renaming with F2, the Add Source dialog no longer jumps back to the Sources list, and buttons no longer end with "Enter"."""),
 	# Author(s)
 	addon_author="Muhammad Furqan",
 	# URL for the add-on documentation support

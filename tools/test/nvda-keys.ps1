@@ -25,6 +25,7 @@ function Send-Key($spec) {
   foreach ($m in $held) { [KB]::keybd_event($m, [byte][KB]::MapVirtualKey($m, 0), 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 30 }
   $flag = if ($ext -contains $code) { 1 } else { 0 }
   $sc = [byte][KB]::MapVirtualKey($code, 0)
+  if ($code -eq 0x5D -and $sc -eq 0) { $sc = 0x5D }
   [KB]::keybd_event($code, $sc, $flag, [IntPtr]::Zero); Start-Sleep -Milliseconds 30; [KB]::keybd_event($code, $sc, $flag -bor 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 30
   [array]::Reverse($held); foreach ($m in $held) { [KB]::keybd_event($m, [byte][KB]::MapVirtualKey($m, 0), 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 30 }
 }
