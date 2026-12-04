@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in OBS Access Plus doesn't work, or NVDA reads something wrong
+labels: [bug]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem.
+
+        The quickest way: in OBS, put the focus on the control where the problem happens and press NVDA+Control+Shift+I twice quickly.
+        This page then opens with the "Details from the add-on" box already filled in: versions, the focused control and recent add-on errors.
+        It never includes your stream key, passwords or anything you typed.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What went wrong?
+      description: One or two sentences.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproSteps
+    attributes:
+      label: Steps to make it happen
+      placeholder: |
+        1. Open Settings with NVDA+Control+Shift+O
+        2. Choose the Output page
+        3. Press Tab
+    validations:
+      required: true
+
+  - type: textarea
+    id: actualBehavior
+    attributes:
+      label: What NVDA said or did
+      description: The exact words if you can, for example from NVDA's Speech Viewer, or the error sound.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expectedBehavior
+    attributes:
+      label: What you expected
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Details from the add-on
+      description: Filled in by NVDA+Control+Shift+I pressed twice. If it is empty, press NVDA+Control+Shift+I once in OBS and paste here.
+      render: text
+
+  - type: textarea
+    id: attachedFiles
+    attributes:
+      label: NVDA log (optional)
+      description: |
+        For errors, an NVDA log helps a lot: NVDA menu, Tools, View log, then save it and attach the file here.
+        Look through it first: the log can hold text NVDA read aloud.
